@@ -137,6 +137,8 @@ const CSS = `<style id="cg-upgrades">
 .cg-data dt{font-family:'Barlow Condensed',sans-serif;font-size:.72rem;letter-spacing:.16em;text-transform:uppercase;color:#9aa3c4}
 .cg-data dd{margin:4px 0 0;font-family:'Barlow',sans-serif;font-weight:600;color:#fff;font-size:.95rem}
 .cg-foot-gov{display:block;margin-top:6px;opacity:.8}
+.footer-col-links li.cg-foot-addr{color:rgba(255,255,255,.62);line-height:1.6}
+@media (min-width:769px){#why-cgap .why-grid{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:900px){
 .cg-glance{padding:56px 24px 48px}
 .cg-stats{grid-template-columns:repeat(2,1fr)}
@@ -322,9 +324,9 @@ function upgradeHome(home) {
   home = once(home, '>THREE FOCUSED<br>SOLUTIONS.<br>ONE STANDARD.</h2>', '>FOUR FOCUSED<br>DIVISIONS.<br>ONE STANDARD.</h2>', 'divisions heading')
   home = once(home, 'builds around gaps \u2014 not markets.', 'builds around gaps, not markets.', 'divisions intro')
   home = once(home, '>Division 01 \u2014 Manufacturing</div>', '>Division 01 \u00b7 Manufacturing</div>', 'division 01 label')
-  home = once(home, '>Proprietary Technology</div>', '>Division 02 \u00b7 Utility Technology</div>', 'division 02 label')
+  home = once(home, '>Proprietary Technology</div>', '>Division 02 \u00b7 Utility Tech</div>', 'division 02 label')
   home = once(home, '>Division 02 \u2014 Software</div>', '>Division 03 \u00b7 Software</div>', 'division 03 label')
-  home = once(home, '>Field Technology</div>', '>Division 04 \u00b7 Field Technology</div>', 'division 04 label')
+  home = once(home, '>Field Technology</div>', '>Division 04 \u00b7 Field Software</div>', 'division 04 label')
   home = once(home, 'where the hazard is \u2014 not for the supply catalog.', 'where the hazard is, not for the supply catalog.', 'CGAP Safety card')
 
   // who we serve
@@ -393,7 +395,7 @@ function upgradeHome(home) {
   home = once(home, '<li><a href="mailto:info@cgapenterprises.com">RedCell</a></li>',
     '<li><a href="javascript:void(0)" onclick="navigate(\'potentiam\');return false;">Potentiam</a></li>\n        <li><a href="mailto:info@cgapenterprises.com">RedCell</a></li>\n        <li><a href="https://linemaps.net" target="_blank" rel="noopener">LineMaps &rarr;</a></li>', 'footer divisions')
   home = once(home, 'target="_blank">cgapindustries.com</a></li>',
-    'target="_blank">cgapindustries.com</a></li>\n        <li><a href="tel:+16624911803">(662) 491-1803</a></li>\n        <li>60259 Cotton Gin Port Rd<br>Amory, MS 38821</li>\n        <li><a href="' + AMAZON + '" target="_blank" rel="noopener">Shop CGAP Safety on Amazon &rarr;</a></li>', 'footer contact')
+    'target="_blank">cgapindustries.com</a></li>\n        <li><a href="tel:+16624911803">(662) 491-1803</a></li>\n        <li class="cg-foot-addr">60259 Cotton Gin Port Rd<br>Amory, MS 38821</li>\n        <li><a href="' + AMAZON + '" target="_blank" rel="noopener">Shop CGAP Safety on Amazon &rarr;</a></li>', 'footer contact')
   home = once(home, '<div class="footer-tag">See The Gap. Close The Gap.</div>',
     '<div class="footer-tag">See The Gap. Close The Gap.<span class="cg-foot-gov">SAM.gov registered &middot; CAGE 208U8 &middot; Made in USA</span></div>', 'footer tag')
 
