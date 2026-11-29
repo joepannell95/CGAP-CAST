@@ -1,7 +1,8 @@
 # cgapenterprises.com is one page (index.html) plus a 404 page and the
 # Potentiam video. build.sh brings those files over from the deploy that was
 # live on Nov 28, 2026 at 3:30 PM CT, makes the contact form actually send,
-# and keeps the footer year current.
+# keeps the footer year current, and (Nov 29, 2026) applies the main page
+# upgrade in upgrade.js plus the files in assets/.
 [build]
   command = "bash build.sh"
   publish = "site"

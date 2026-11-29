@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
 # Rebuilds cgapenterprises.com from the deploy that was live on Nov 28, 2026
-# (6b0b303ba54116de5b8d0ca7), with two changes: the contact form posts to
-# Netlify Forms instead of only showing "Message sent", and the footer shows
-# the current year. Every file is checked against what was live and against
-# the expected result, so anything unexpected fails the build and the live
-# site stays as it is.
+# (6b0b303ba54116de5b8d0ca7), then applies:
+#   patch.cjs   contact form posts to Netlify Forms, footer year stays current
+#   upgrade.js  main page upgrade (Nov 29, 2026): CGAP numbers, government
+#               strip, four divisions, founder, real sign strip, tighter copy,
+#               link preview and tab icons, footer details
+# Every file is checked against what was live and against the expected
+# result, so anything unexpected fails the build and the live site stays as
+# it is.
 set -euo pipefail
 
 OLD="https://6b0b303ba54116de5b8d0ca7--cgapenterprises.netlify.app"
@@ -26,7 +29,19 @@ node patch.cjs
 check index.html 62752ec818fed0b3a9a9611baf813928d9a8c01c14edc795158a24c5cbf1e496
 check 404.html 25a09c99dff5de84f6e105da01b2e64df1f3762d02f7bcd337a8ed4ab2143278
 
-# Same rule as before: every path serves the one page.
+node upgrade.js site/index.html
+
+# The upgraded page must carry the new pieces and keep the contact form.
+for marker in 'id="at-a-glance"' 'id="real-signs"' 'id="founder"' 'id="procurement"' \
+  'FOUR FOCUSED<br>DIVISIONS.' 'og-image.png' 'application/ld+json' \
+  'data-netlify="true"' 'class="js-year"'; do
+  grep -qF "$marker" site/index.html || { echo "missing after upgrade: $marker"; exit 1; }
+done
+
+# Icons, link preview image, sign photos and the capability statement.
+cp -R assets/. site/
+
+# Same rule as before: every other path serves the one page.
 printf '/*    /index.html    200\n' > site/_redirects
 
-ls -l site
+ls -lR site | head -60
