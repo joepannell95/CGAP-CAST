@@ -59,10 +59,14 @@ window.__r33Open = async i => {
 };
 // spec chunk builder (Storefront API, sorted by ID, resumes from the saved cursor)
 window.__specState = JSON.parse(localStorage.getItem('cgap_spec_state') || '{"cursor":null,"done":0,"chunks":0,"scanned":0,"end":false}');
+// v3.3 (Nov 30 18:55Z): the Storefront API stops cursor paging 25,000 items deep ("Platform limit for pagination (25000 items)
+// exceeded"), which is exactly where chunk 5 stalled (21,250 + 3,750). Each page is now a fresh query "id:>LAST" sorted by ID
+// (same products, same order, tested), so there is no depth limit. State keeps lastId; an old cursor is converted once.
 window.__specBuild = async N => {
-  const st = window.__specState; const out = []; let cursor = st.cursor, scanned = 0, end = false;
+  const st = window.__specState; const out = []; let lastId = st.lastId || null, scanned = 0, end = false;
+  if (!lastId && st.cursor) { try { lastId = JSON.parse(atob(st.cursor)).last_id || null; } catch (e) { } }
   while (out.length < N) {
-    const j = await window.__SFq(`{ products(first: 250, sortKey: ID${cursor ? `, after: ${JSON.stringify(cursor)}` : ''}) { pageInfo { hasNextPage endCursor } nodes { handle title productType createdAt media(first: 20) { nodes { ... on MediaImage { id alt image { url } } } } } } }`);
+    const j = await window.__SFq(`{ products(first: 250, sortKey: ID${lastId ? `, query: "id:>${lastId}"` : ''}) { pageInfo { hasNextPage } nodes { id handle title productType createdAt media(first: 20) { nodes { ... on MediaImage { id alt image { url } } } } } } }`);
     const pr = j.data.products;
     for (const p of pr.nodes) {
       scanned++;
@@ -75,12 +79,13 @@ window.__specBuild = async N => {
       if (!keep.length) continue;
       out.push({ h: p.handle, t: p.title, imgs: keep.map(n => [n.image.url, n.alt || '']) });
     }
-    cursor = pr.pageInfo.endCursor; window.__r34P(`building spec chunk: scanned ${scanned}, found ${out.length}`);
-    if (!pr.pageInfo.hasNextPage) { end = true; break; }
+    if (pr.nodes.length) lastId = +pr.nodes[pr.nodes.length - 1].id.split('/').pop();
+    window.__r34P(`building spec chunk: scanned ${scanned}, found ${out.length}`);
+    if (!pr.pageInfo.hasNextPage || !pr.nodes.length) { end = true; break; }
   }
   const rows = ['Handle,Title,Image Src,Image Position,Image Alt Text'];
   for (const p of out) { p.imgs.forEach(([u, a], k) => rows.push([esc(p.h), k === 0 ? esc(p.t) : '', esc(u), String(k + 1), esc(a)].join(','))); rows.push([esc(p.h), '', esc(window.__M_URL), String(p.imgs.length + 1), esc(window.__M_ALT)].join(',')); }
-  return { csv: rows.join('\n') + '\n', n: out.length, hs: out.map(p => p.h), last: out.length ? out[out.length - 1].h : null, first: out.length ? out[0].h : null, cursor, scanned, end };
+  return { csv: rows.join('\n') + '\n', n: out.length, hs: out.map(p => p.h), last: out.length ? out[out.length - 1].h : null, first: out.length ? out[0].h : null, cursor: null, lastId, scanned, end };
 };
 window.__hasSpec = async h => { const j = await window.__SFq(`{ p: product(handle: ${JSON.stringify(h)}) { media(first: 15) { nodes { ... on MediaImage { id } } } } }`); return !!(j.data.p && j.data.p.media.nodes.some(n => n && window.__M_IDS.includes(n.id))); };
 window.__r34Spec = async () => {
@@ -92,7 +97,7 @@ window.__r34Spec = async () => {
   if (!(await window.__waitIdle())) { L('STOP: an import has been in progress for 2 h'); return 'stop'; }
   window.__r34P(`spec chunk ${st.chunks + 1}: building`);
   const b = await window.__specBuild(NN);
-  if (!b.n) { st.cursor = b.cursor; st.scanned += b.scanned; st.end = b.end; localStorage.setItem('cgap_spec_state', JSON.stringify(st)); L(`spec chunk empty (scanned ${b.scanned})`); return b.end ? 'end' : 'empty'; }
+  if (!b.n) { st.cursor = null; st.lastId = b.lastId; st.scanned += b.scanned; st.end = b.end; localStorage.setItem('cgap_spec_state', JSON.stringify(st)); L(`spec chunk empty (scanned ${b.scanned})`); return b.end ? 'end' : 'empty'; }
   window.__fx = { state: 'built', n: b.n, csv: b.csv };
   window.__r34P(`spec chunk ${st.chunks + 1}: opening Import (${b.n} signs)`);
   const pv = await window.__openRetry(() => window.__fxOpen(`SPEC_${String(st.chunks + 1).padStart(3, '0')}.csv`));
@@ -116,7 +121,7 @@ window.__r34Spec = async () => {
     if (still >= (best > 0 ? 8 : 15)) break;
   }
   if (!fin) { st.early = (st.early || 0) + 1; st.streak = (st.streak || 0) + 1; localStorage.setItem('cgap_spec_state', JSON.stringify(st)); if (st.streak >= 3) { L(`STOP: spec chunk ended early 3 times in a row (${best} of ${smp.length} sampled)`); return 'stop'; } L(`spec chunk ${st.chunks + 1} ended early (${best} of ${smp.length} sampled signs have the photo); rebuilding from the same start`); await S(60000); return 'early'; }
-  st.cursor = b.cursor; st.done += b.n; st.chunks++; st.scanned += b.scanned; st.end = b.end; st.streak = 0; localStorage.setItem('cgap_spec_state', JSON.stringify(st));
+  st.cursor = null; st.lastId = b.lastId; st.done += b.n; st.chunks++; st.scanned += b.scanned; st.end = b.end; st.streak = 0; localStorage.setItem('cgap_spec_state', JSON.stringify(st));
   L(`spec chunk ${st.chunks} done (${st.done} signs so far)`);
   await S(60000);
   return 'ok';
@@ -169,7 +174,7 @@ window.__r34New = async i => {
 };
 window.__r34Run = async () => {
   const L = window.__r34L; window.__r34Stop = false; window.__r33Stop = false; window.__r34.state = 'running'; let errs = 0;
-  L('r34 start (v3.2)');
+  L('r34 start (v3.3)');
   while (!window.__r34Stop) {
     try {
       const next = +(localStorage.getItem('cgap_r33_next') || '9');
@@ -209,4 +214,4 @@ window.__fxOpen = async (name) => {
   for (let k = 0; k < 20; k++) { await S(3000); const t = window.__spreview(); if (/approximately\s+[\d,]+/i.test(t)) return t; }
   return window.__spreview();
 };
-'r34 scheduler v3.2 loaded';
+'r34 scheduler v3.3 loaded';
