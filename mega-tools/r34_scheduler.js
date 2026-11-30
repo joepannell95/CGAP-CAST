@@ -11,6 +11,14 @@
 // Order: new, spec, spec, new, spec, spec, ... then spec chunks until the catalog end.
 // State survives reloads: localStorage cgap_r33_next (next file index) and cgap_spec_state (Storefront cursor).
 // Stop: window.__r34Stop = true (takes effect between steps). Log: window.__r34.log
+// v3.2 (Nov 30 18:50Z): chunk 5 stalled at 17:46Z with no log line (a Storefront request that never answered, or a
+// thrown 'no file input' that ended the run silently). Now: worker timers (no background throttling), 90 s timeout on every
+// Storefront request, Import open errors are retried like "already in progress", any error in the main loop is logged and
+// retried after 5 min (stops after 6 in a row), and window.__r34.phase / beat show what it is doing.
+if (!window.__wsleep) { try { const w = new Worker(URL.createObjectURL(new Blob(['self.onmessage=e=>setTimeout(()=>postMessage(e.data.id),e.data.ms)'], {type: 'text/javascript'}))); const pend = new Map(); let seq = 0; w.onmessage = e => { const r = pend.get(e.data); pend.delete(e.data); r && r(); }; window.__wsleep = ms => new Promise(r => { const id = ++seq; pend.set(id, r); w.postMessage({id, ms}); }); } catch (e) { window.__wsleepErr = String(e); } }
+window.__r34 = window.__r34 || { state: 'idle', log: (() => { try { return JSON.parse(localStorage.getItem('cgap_r34_log') || '[]'); } catch (e) { return []; } })() };
+window.__r33Sleep = ms => (window.__wsleep ? window.__wsleep(ms) : new Promise(r => setTimeout(r, ms))).then(() => { window.__r34.beat = new Date().toISOString(); });
+window.__r34P = ph => { window.__r34.phase = ph; window.__r34.beat = new Date().toISOString(); };
 window.__M_URL = 'https://cdn.shopify.com/s/files/1/0788/2771/6852/files/mega-spec2.jpg?v=1795106915';
 window.__M_ALT = 'CGAP Safety 8x12 Heavy-Gauge Aluminum sign specs';
 window.__M_IDS = ['gid://shopify/MediaImage/47525457068276', 'gid://shopify/MediaImage/47457296318708', 'gid://shopify/MediaImage/47165356343540'];
@@ -24,17 +32,16 @@ window.__poolPick = n => { const u = window.__poolUsed(); const m = window.__POO
 window.__poolAdd = (m, n) => { const u = window.__poolUsed(); u[m.id] = (u[m.id] || 0) + n; localStorage.setItem('cgap_pool_used', JSON.stringify(u)); };
 window.__importBusy = () => { let busy = false; const w = r => { for (const e of r.querySelectorAll('*')) { if (busy) return; if (e.shadowRoot) w(e.shadowRoot); if (e.childElementCount === 0 && /Product import in progress/i.test(e.textContent || '')) busy = true; } }; w(document); return busy; };
 window.__closeImport = async () => { const b = window.__r33Btn('Cancel'); if (b) b.click(); await window.__r33Sleep(2000); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await window.__r33Sleep(1500); };
-window.__openRetry = async (fn) => { let pv = ''; for (let t = 0; t < 40; t++) { pv = await fn(); if (!/already in progress/i.test(pv)) return pv; window.__r34L('another import is still running on Shopify; trying again in 3 min'); await window.__closeImport(); await window.__r33Sleep(180000); } return pv; };
+window.__openRetry = async (fn) => { let pv = ''; for (let t = 0; t < 40; t++) { try { pv = await fn(); } catch (e) { pv = 'open failed: ' + e; } if (!/already in progress|^open failed/i.test(pv)) return pv; window.__r34L(/^open failed/.test(pv) ? `could not open Import (${pv.slice(0, 60)}); trying again in 3 min` : 'another import is still running on Shopify; trying again in 3 min'); try { await window.__closeImport(); } catch (e) { } await window.__r33Sleep(180000); } return pv; };
 window.__waitIdle = async () => { for (let k = 0; k < 120 && window.__importBusy(); k++) await window.__r33Sleep(60000); return !window.__importBusy(); };
-window.__SFq = async q => { for (let t = 0; t < 6; t++) { try { const r = await fetch('https://cgapindustries.com/api/2026-10/graphql.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }) }); const j = await r.json(); if (j && j.data) return j; } catch (e) { } await window.__r33Sleep(3000 * (t + 1)); } throw 'storefront failed'; };
-window.__r34 = window.__r34 || { state: 'idle', log: [] };
+window.__SFq = async q => { for (let t = 0; t < 6; t++) { const ac = new AbortController(); let live = true; window.__r33Sleep(90000).then(() => { if (live) ac.abort(); }); try { const r = await fetch('https://cgapindustries.com/api/2026-10/graphql.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }), signal: ac.signal }); const j = await r.json(); live = false; if (j && j.data) return j; } catch (e) { live = false; } await window.__r33Sleep(3000 * (t + 1)); } throw 'storefront failed'; };
 window.__r34L = m => { const s = new Date().toISOString().slice(5, 19) + 'Z ' + m; window.__r34.log.push(s); if (window.__r34.log.length > 300) window.__r34.log.shift(); try { localStorage.setItem('cgap_r34_log', JSON.stringify(window.__r34.log.slice(-200))); } catch (e) { } return s; };
 const esc = s => /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
 // new-file open: same as the driver's, but every specs row points at the shared specs photo
 window.__r33Open = async i => {
   const m = window.__r33Meta[i], S = window.__r33Sleep;
   let inp = window.__deep().find(e => e.tagName === 'INPUT' && e.type === 'file');
-  if (!inp) { window.__r33Btn('Import')?.click(); for (let k = 0; k < 20 && !inp; k++) { await S(800); inp = window.__deep().find(e => e.tagName === 'INPUT' && e.type === 'file') } }
+  for (let a = 0; a < 2 && !inp; a++) { window.__r33Btn('Import')?.click(); for (let k = 0; k < 25 && !inp; k++) { await S(800); inp = window.__deep().find(e => e.tagName === 'INPUT' && e.type === 'file') } }
   if (!inp) throw 'no file input';
   const r0 = await fetch(`https://raw.githubusercontent.com/joepannell95/CGAP-CAST/0e2165c/mega-out/${m.f}`); if (!r0.ok) throw 'csv fetch ' + r0.status;
   let swapped = 0;
@@ -68,7 +75,7 @@ window.__specBuild = async N => {
       if (!keep.length) continue;
       out.push({ h: p.handle, t: p.title, imgs: keep.map(n => [n.image.url, n.alt || '']) });
     }
-    cursor = pr.pageInfo.endCursor;
+    cursor = pr.pageInfo.endCursor; window.__r34P(`building spec chunk: scanned ${scanned}, found ${out.length}`);
     if (!pr.pageInfo.hasNextPage) { end = true; break; }
   }
   const rows = ['Handle,Title,Image Src,Image Position,Image Alt Text'];
@@ -81,10 +88,13 @@ window.__r34Spec = async () => {
   if (st.end) return 'end';
   const NN = window.__SPEC_N || 4000;
   const pm = window.__poolPick(NN + 260); if (!pm) { L('STOP: every specs photo copy is full; make more (cgap-specs-photo-42 and up) and add them to __POOL'); return 'stop'; }
+  window.__r34P(`spec chunk ${st.chunks + 1}: waiting for no import`);
   if (!(await window.__waitIdle())) { L('STOP: an import has been in progress for 2 h'); return 'stop'; }
+  window.__r34P(`spec chunk ${st.chunks + 1}: building`);
   const b = await window.__specBuild(NN);
   if (!b.n) { st.cursor = b.cursor; st.scanned += b.scanned; st.end = b.end; localStorage.setItem('cgap_spec_state', JSON.stringify(st)); L(`spec chunk empty (scanned ${b.scanned})`); return b.end ? 'end' : 'empty'; }
   window.__fx = { state: 'built', n: b.n, csv: b.csv };
+  window.__r34P(`spec chunk ${st.chunks + 1}: opening Import (${b.n} signs)`);
   const pv = await window.__openRetry(() => window.__fxOpen(`SPEC_${String(st.chunks + 1).padStart(3, '0')}.csv`));
   const n = +((pv.match(/approximately\s+([\d,]+)/i) || [])[1] || '0').replace(/,/g, '');
   if (!window.__fx.overwrite || !n || Math.abs(n - b.n) > b.n * 0.01) { L(`STOP: spec preview problem (overwrite ${window.__fx.overwrite}, preview ${n}, built ${b.n}): ${pv.slice(0, 160)}`); return 'stop'; }
@@ -98,6 +108,7 @@ window.__r34Spec = async () => {
   const doneCount = async () => { const al = smp.map((h, q) => `a${q}: product(handle: ${JSON.stringify(h)}) { media(first: 20) { nodes { ... on MediaImage { id } } } }`).join(' '); const j = await window.__SFq(`{ ${al} }`); return Object.values(j.data || {}).filter(p => p && p.media.nodes.some(n => n && window.__M_IDS.includes(n.id))).length; };
   let best = -1, still = 0, fin = false;
   for (let k = 0; k < 180; k++) {
+    window.__r34P(`spec chunk ${st.chunks + 1}: importing, poll ${k + 1}, sample ${best} of ${smp.length}`);
     await S(120000);
     try { if (await window.__hasSpec(b.last)) { fin = true; break; } } catch (e) { }
     let c = -1; try { c = await doneCount(); } catch (e) { }
@@ -157,17 +168,45 @@ window.__r34New = async i => {
   return res;
 };
 window.__r34Run = async () => {
-  const L = window.__r34L; window.__r34Stop = false; window.__r33Stop = false; window.__r34.state = 'running';
-  L('r34 start');
+  const L = window.__r34L; window.__r34Stop = false; window.__r33Stop = false; window.__r34.state = 'running'; let errs = 0;
+  L('r34 start (v3.2)');
   while (!window.__r34Stop) {
-    const next = +(localStorage.getItem('cgap_r33_next') || '9');
-    if (next <= 24) {
-      const r = await window.__r34New(next); if (r === 'stop') break;
-      for (let k = 0; k < 2 && !window.__r34Stop; k++) { const s = await window.__r34Spec(); if (s === 'stop') { window.__r34Stop = true; break; } if (s === 'end') break; }
-    } else {
-      const s = await window.__r34Spec(); if (s === 'stop' || s === 'end') break;
+    try {
+      const next = +(localStorage.getItem('cgap_r33_next') || '9');
+      if (next <= 24) {
+        const r = await window.__r34New(next); if (r === 'stop') break;
+        let brk = false; for (let k = 0; k < 2 && !window.__r34Stop; k++) { const s = await window.__r34Spec(); if (s === 'stop') { window.__r34Stop = true; brk = true; break; } if (s === 'end') break; }
+        if (brk) break;
+      } else {
+        const s = await window.__r34Spec(); if (s === 'stop' || s === 'end') break;
+      }
+      errs = 0;
+    } catch (e) {
+      errs++; L(`error: ${String(e && e.message || e).slice(0, 120)}; trying again in 5 min (${errs} in a row)`);
+      if (errs >= 6) { L('STOP: 6 errors in a row'); break; }
+      try { await window.__closeImport(); } catch (x) { }
+      window.__r34P('waiting 5 min after an error'); await window.__r33Sleep(300000);
     }
   }
-  window.__r34.state = 'finished'; L('r34 finished'); return 'finished';
+  window.__r34.state = 'finished'; window.__r34P('finished'); L('r34 finished'); return 'finished';
 };
-'r34 scheduler loaded';
+// imgfix2's Import opener, with worker timers and two tries at opening Import
+window.__fxOpen = async (name) => {
+  const S = window.__r33Sleep;
+  let inp = window.__deep().find(e => e.tagName === 'INPUT' && e.type === 'file');
+  for (let a = 0; a < 2 && !inp; a++) { window.__r33Btn('Import')?.click(); for (let k = 0; k < 25 && !inp; k++) { await S(800); inp = window.__deep().find(e => e.tagName === 'INPUT' && e.type === 'file'); } }
+  if (!inp) throw 'no file input';
+  const dt = new DataTransfer(); dt.items.add(new File([window.__fx.csv], name, { type: 'text/csv' }));
+  inp.files = dt.files; inp.dispatchEvent(new Event('change', { bubbles: true })); inp.dispatchEvent(new Event('input', { bubbles: true }));
+  await S(3000);
+  const cb = window.__deep().filter(e => e.tagName === 'INPUT' && e.type === 'checkbox');
+  const ov = cb.find(c => /Overwrite/i.test(c.closest('label')?.innerText || ''));
+  if (!ov) throw 'no overwrite checkbox';
+  if (!ov.checked) ov.click();
+  await S(500);
+  window.__fx.overwrite = ov.checked;
+  window.__r33Btn('Upload file')?.click();
+  for (let k = 0; k < 20; k++) { await S(3000); const t = window.__spreview(); if (/approximately\s+[\d,]+/i.test(t)) return t; }
+  return window.__spreview();
+};
+'r34 scheduler v3.2 loaded';
