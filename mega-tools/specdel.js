@@ -1,4 +1,4 @@
-// Spec-photo copy deleter v12 (v11 without the dialog-open check, which never passed; after a modal problem it unselects all so the selection cannot grow) (Joseph approved 20:35Z Nov 29: "Delete specs copies").
+// Spec-photo copy deleter v13 (v12 plus: a confirm dialog that names fewer files than are selected is accepted, since Shopify drops already-deleted files from the count; v11 without the dialog-open check, which never passed; after a modal problem it unselects all so the selection cannot grow) (Joseph approved 20:35Z Nov 29: "Delete specs copies").
 // Use the Files tab with a real window (tab 761504337, 1280x665). Navigate it to
 //   https://admin.shopify.com/store/ppc1kf-c9/content/files?query=mega-spec&order=id+asc
 // then paste this. It selects only mega-spec_<uuid>.jpg / mega-spec2_<uuid>.jpg across up to 20 pages
@@ -51,8 +51,8 @@ if (!window.__wsleep) { try { const w = new Worker(URL.createObjectURL(new Blob(
       if (!bulk) { S.last = 'no bulk delete button'; S.errors++; await sleep(2000); continue; }
       bulk.click();
       let inner = null, mn = 0, dm = null;
-      for (let i = 0; i < 50 && !inner; i++) { await sleep(300); dm = [...document.querySelectorAll('s-internal-modal')].find(m => /^Delete [\d,]+ items?\?$/.test(m.getAttribute('heading') || '') && /permanently deleted/.test(m.textContent || '')); if (!dm) continue; mn = parseInt(((dm.getAttribute('heading') || '').match(/Delete ([\d,]+) item/) || [, '0'])[1].replace(/,/g, '')); if (mn !== n) continue; const b = [...dm.querySelectorAll('s-internal-button')].find(e => (e.textContent || '').trim() === 'Delete'); inner = b && b.shadowRoot && b.shadowRoot.querySelector('button'); }
-      if (!inner || mn !== n) { S.last = 'confirm modal problem (' + mn + ' vs ' + n + ')'; S.errors++; const c = dm && [...dm.querySelectorAll('s-internal-button')].find(e => (e.textContent || '').trim() === 'Cancel'); const ci = c && c.shadowRoot && c.shadowRoot.querySelector('button'); ci && ci.click(); await sleep(2000); for (let t = 0; t < 4 && selCount() !== 0; t++) { const sb = [...document.querySelectorAll('button')].find(b => /^[\d,]+ selected$/.test((b.innerText || '').trim())); sb && sb.click(); await sleep(1500); const un = [...document.querySelectorAll('[role=menuitem], [role=option], button')].find(e => (e.innerText || '').trim() === 'Unselect all'); un && un.click(); await sleep(3000); } if (selCount() !== 0) { S.last += ' | could not unselect, stopping'; S.stop = true; break; } if (S.errors > 5) break; continue; }
+      for (let i = 0; i < 50 && !inner; i++) { await sleep(300); dm = [...document.querySelectorAll('s-internal-modal')].find(m => /^Delete [\d,]+ items?\?$/.test(m.getAttribute('heading') || '') && /permanently deleted/.test(m.textContent || '')); if (!dm) continue; mn = parseInt(((dm.getAttribute('heading') || '').match(/Delete ([\d,]+) item/) || [, '0'])[1].replace(/,/g, '')); if (!(mn > 0 && mn <= n)) continue; const b = [...dm.querySelectorAll('s-internal-button')].find(e => (e.textContent || '').trim() === 'Delete'); inner = b && b.shadowRoot && b.shadowRoot.querySelector('button'); }
+      if (!inner || !(mn > 0 && mn <= n)) { S.last = 'confirm modal problem (' + mn + ' vs ' + n + ')'; S.errors++; const c = dm && [...dm.querySelectorAll('s-internal-button')].find(e => (e.textContent || '').trim() === 'Cancel'); const ci = c && c.shadowRoot && c.shadowRoot.querySelector('button'); ci && ci.click(); await sleep(2000); for (let t = 0; t < 4 && selCount() !== 0; t++) { const sb = [...document.querySelectorAll('button')].find(b => /^[\d,]+ selected$/.test((b.innerText || '').trim())); sb && sb.click(); await sleep(1500); const un = [...document.querySelectorAll('[role=menuitem], [role=option], button')].find(e => (e.innerText || '').trim() === 'Unselect all'); un && un.click(); await sleep(3000); } if (selCount() !== 0) { S.last += ' | could not unselect, stopping'; S.stop = true; break; } if (S.errors > 5) break; continue; }
       inner.click();
       let cleared = false; for (let i = 0; i < 300; i++) { await sleep(1000); if (selCount() === 0) { cleared = true; break; } }
       if (!cleared) {
@@ -67,7 +67,7 @@ if (!window.__wsleep) { try { const w = new Worker(URL.createObjectURL(new Blob(
         if (!(await goNext())) end = true;
         continue;
       }
-      S.done += n; S.passDone += n; S.batches.push(new Date().toISOString().slice(11, 19) + ' ' + n); if (S.batches.length > 60) S.batches.shift(); S.last = S.batches[S.batches.length - 1];
+      S.done += mn; S.passDone += mn; S.batches.push(new Date().toISOString().slice(11, 19) + ' ' + mn + (mn < n ? ' of ' + n : '')); if (S.batches.length > 60) S.batches.shift(); S.last = S.batches[S.batches.length - 1];
       await sleep(1500);
       if (!(await goNext())) end = true;
     } catch (e) { S.errors++; S.last = 'err ' + e.message; await sleep(3000); }
@@ -75,4 +75,4 @@ if (!window.__wsleep) { try { const w = new Worker(URL.createObjectURL(new Blob(
   }
   S.running = false; S.ended = new Date().toISOString(); S.end = end;
 })();
-'specdel v12 started ' + (window.__wsleep ? 'worker timers' : 'page timers ' + window.__wsleepErr);
+'specdel v13 started ' + (window.__wsleep ? 'worker timers' : 'page timers ' + window.__wsleepErr);
