@@ -23,6 +23,8 @@ window.__poolUsed = () => { try { return JSON.parse(localStorage.getItem('cgap_p
 window.__poolPick = n => { const u = window.__poolUsed(); const m = window.__POOL.find(m => (u[m.id] || 0) + n <= 9700); if (!m) return null; window.__M_URL = m.url; window.__M_CUR_ID = m.id; return m; };
 window.__poolAdd = (m, n) => { const u = window.__poolUsed(); u[m.id] = (u[m.id] || 0) + n; localStorage.setItem('cgap_pool_used', JSON.stringify(u)); };
 window.__importBusy = () => { let busy = false; const w = r => { for (const e of r.querySelectorAll('*')) { if (busy) return; if (e.shadowRoot) w(e.shadowRoot); if (e.childElementCount === 0 && /Product import in progress/i.test(e.textContent || '')) busy = true; } }; w(document); return busy; };
+window.__closeImport = async () => { const b = window.__r33Btn('Cancel'); if (b) b.click(); await window.__r33Sleep(2000); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await window.__r33Sleep(1500); };
+window.__openRetry = async (fn) => { let pv = ''; for (let t = 0; t < 40; t++) { pv = await fn(); if (!/already in progress/i.test(pv)) return pv; window.__r34L('another import is still running on Shopify; trying again in 3 min'); await window.__closeImport(); await window.__r33Sleep(180000); } return pv; };
 window.__waitIdle = async () => { for (let k = 0; k < 120 && window.__importBusy(); k++) await window.__r33Sleep(60000); return !window.__importBusy(); };
 window.__SFq = async q => { for (let t = 0; t < 6; t++) { try { const r = await fetch('https://cgapindustries.com/api/2026-10/graphql.json', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q }) }); const j = await r.json(); if (j && j.data) return j; } catch (e) { } await window.__r33Sleep(3000 * (t + 1)); } throw 'storefront failed'; };
 window.__r34 = window.__r34 || { state: 'idle', log: [] };
@@ -83,7 +85,7 @@ window.__r34Spec = async () => {
   const b = await window.__specBuild(NN);
   if (!b.n) { st.cursor = b.cursor; st.scanned += b.scanned; st.end = b.end; localStorage.setItem('cgap_spec_state', JSON.stringify(st)); L(`spec chunk empty (scanned ${b.scanned})`); return b.end ? 'end' : 'empty'; }
   window.__fx = { state: 'built', n: b.n, csv: b.csv };
-  const pv = await window.__fxOpen(`SPEC_${String(st.chunks + 1).padStart(3, '0')}.csv`);
+  const pv = await window.__openRetry(() => window.__fxOpen(`SPEC_${String(st.chunks + 1).padStart(3, '0')}.csv`));
   const n = +((pv.match(/approximately\s+([\d,]+)/i) || [])[1] || '0').replace(/,/g, '');
   if (!window.__fx.overwrite || !n || Math.abs(n - b.n) > b.n * 0.01) { L(`STOP: spec preview problem (overwrite ${window.__fx.overwrite}, preview ${n}, built ${b.n}): ${pv.slice(0, 160)}`); return 'stop'; }
   const after = await window.__r33Go();
@@ -115,7 +117,7 @@ window.__r34New = async i => {
   if (!ok) { L(`STOP: images never appeared for ${m.f}`); return 'stop'; }
   const have = await window.__r33Have(m.last).catch(() => [false]);
   if (!have.every(Boolean)) {
-    const pv = await window.__r33Open(i);
+    const pv = await window.__openRetry(() => window.__r33Open(i));
     const n = +((pv.match(/approximately\s+([\d,]+)/i) || [])[1] || '0').replace(/,/g, '');
     if (!n || Math.abs(n - m.n) > m.n * 0.01) { L(`STOP: preview mismatch ${m.f} expected ${m.n}: ${pv.slice(0, 160)}`); return 'stop'; }
     const after = await window.__r33Go();
