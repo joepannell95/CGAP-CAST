@@ -29,7 +29,7 @@ cv.save('out/logo-marker-line-types.png', optimize=True)
 # 2) how it works
 cv = Image.new('RGB', (2000, 2000), WHITE); d = ImageDraw.Draw(cv)
 ctr(d, 1000, 175, 'BUILT FOR YOUR RIGHT-OF-WAY', ANT, 136, BLACK)
-ctr(d, 1000, 262, 'We email you a proof before we print', HB, 56, (70, 70, 70))
+ctr(d, 1000, 262, 'Your logo, your line type, your 24 hour number', HB, 56, (70, 70, 70))
 sg, _ = sign('fiber')
 x0, y0 = 80, 330
 w, h, r = place(cv, sg, x0, y0, 1600)
